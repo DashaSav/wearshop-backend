@@ -1,0 +1,43 @@
+services:
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: wearshop_db
+      POSTGRES_USER: wearshop_user
+      POSTGRES_PASSWORD: wearshop_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "5432:5432"
+
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://wearshop_user:wearshop_password@db:5432/wearshop_db
+      SECRET_KEY: 65876790ff9d2bb6b0c51fcc2bf4e5a9134cf1c6adfbe54d540d5ae262d31834
+      DEBUG: "True"
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+    volumes:
+      - .:/app
+    command: >
+      sh -c "
+        echo 'Waiting for database...' &&
+        sleep 10 &&
+        mkdir -p alembic/versions &&
+        if ! ls alembic/versions/*.py >/dev/null 2>&1; then
+          echo 'Creating initial migration...' &&
+          alembic revision --autogenerate -m 'Initial migration' &&
+          echo 'Migration created successfully'
+        fi &&
+        alembic upgrade head &&
+        echo 'Seeding demo data...' &&
+        python scripts/seed_recs.py || echo 'Seeding failed or nothing to seed' &&
+        uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+      "
+
+volumes:
+  postgres_data:
